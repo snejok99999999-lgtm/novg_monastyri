@@ -588,11 +588,16 @@
     let tileErrors = 0;
     let tileLayer = null;
     let providerWorking = false;
+    let currentProviderIndex = 0;
 
     function addTileProvider(index) {
-      if (index >= tileProviders.length) return;
+      if (index >= tileProviders.length) {
+        tileLayer = null;
+        return;
+      }
 
       const provider = tileProviders[index];
+      currentProviderIndex = index;
       tileErrors = 0;
       providerWorking = false;
       tileLayer = L.tileLayer(provider.url, provider.options).addTo(map);
@@ -612,6 +617,51 @@
     }
 
     addTileProvider(0);
+
+    const satelliteLayer = L.tileLayer(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+      {
+        pane: 'baseTiles',
+        maxZoom: 19,
+        attribution: 'Спутниковые снимки &copy; Esri, Maxar, Earthstar Geographics'
+      }
+    );
+
+    const baseLayerControl = L.control({ position: 'topright' });
+
+    function setBaseLayer(mode) {
+      if (mode === 'satellite') {
+        if (tileLayer && map.hasLayer(tileLayer)) map.removeLayer(tileLayer);
+        if (!map.hasLayer(satelliteLayer)) satelliteLayer.addTo(map);
+      } else {
+        if (map.hasLayer(satelliteLayer)) map.removeLayer(satelliteLayer);
+        if (!tileLayer) addTileProvider(currentProviderIndex);
+        else if (!map.hasLayer(tileLayer)) tileLayer.addTo(map);
+      }
+
+      const container = baseLayerControl.getContainer();
+      if (container) {
+        container.querySelectorAll('button[data-layer]').forEach(function (button) {
+          button.setAttribute('aria-pressed', button.dataset.layer === mode ? 'true' : 'false');
+        });
+      }
+    }
+
+    baseLayerControl.onAdd = function () {
+      const container = L.DomUtil.create('div', 'leaflet-control base-layer-toggle');
+      container.innerHTML =
+        '<button type="button" data-layer="scheme" aria-pressed="true">Схема</button>' +
+        '<button type="button" data-layer="satellite" aria-pressed="false">Спутник</button>';
+      L.DomEvent.disableClickPropagation(container);
+      L.DomEvent.on(container, 'click', function (event) {
+        const button = event.target.closest('button[data-layer]');
+        if (!button) return;
+        L.DomEvent.stop(event);
+        setBaseLayer(button.dataset.layer);
+      });
+      return container;
+    };
+    baseLayerControl.addTo(map);
 
     loadBoundary()
       .then(function (boundary) {
